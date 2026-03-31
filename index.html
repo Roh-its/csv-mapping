@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>CSV Mapping Tool</title>
+  <style>
+    table, th, td {
+      border: 1px solid black;
+      border-collapse: collapse;
+      padding: 5px;
+    }
+    .error {
+      color: red;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+<h2>CSV Mapping Tool 🚀</h2>
+
+<input type="file" id="fileInput" />
+<button onclick="analyzeFile()">Analyze</button>
+
+<p id="status"></p>
+
+<!-- Mapping Section -->
+<div id="mappingSection" style="display:none;">
+  <h3>Mapping Preview</h3>
+  <div id="mappingUI"></div>
+
+  <p id="validationMsg" class="error"></p>
+
+  <button onclick="generateCSV()">Generate CSV</button>
+</div>
+
+<!-- Data Preview -->
+<div id="previewSection" style="display:none;">
+  <h3>Data Preview (First 5 Rows)</h3>
+  <table id="previewTable"></table>
+</div>
+
+<script>
+let globalData = [];
+let userColumns = [];
+let currentMapping = {};
+
+async function analyzeFile() {
+  const fileInput = document.getElementById("fileInput");
+  const status = document.getElementById("status");
+
+  if (!fileInput.files.length) {
+    alert("Select file");
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", fileInput.files[0]);
+
+  status.innerText = "Analyzing... ⏳";
+
+  const res = await fetch("http://127.0.0.1:3000/analyze", {
+    method: "POST",
+    body: formData
+  });
+
+  const result = await res.json();
+
+  globalData = result.data;
+  userColumns = result.userColumns;
+  currentMapping = result.mapping;
+
+  renderMappingUI();
+  renderPreviewTable();
+
+  document.getElementById("mappingSection").style.display = "block";
+  document.getElementById("previewSection").style.display = "block";
+
+  validateMapping();
+
+  status.innerText = "✅ Mapping ready (edit if needed)";
+}
+
+
+// 🔧 Render Mapping Dropdowns
+function renderMappingUI() {
+  const container = document.getElementById("mappingUI");
+  container.innerHTML = "";
+
+  Object.keys(currentMapping).forEach(field => {
+    const select = document.createElement("select");
+
+    // Empty option
+    const emptyOption = document.createElement("option");
+    emptyOption.value = "";
+    emptyOption.text = "-- Select Column --";
+    select.appendChild(emptyOption);
+
+    userColumns.forEach(col => {
+      const option = document.createElement("option");
+      option.value = col;
+      option.text = col;
+      if (currentMapping[field] === col) {
+        option.selected = true;
+      }
+      select.appendChild(option);
+    });
+
+    select.onchange = (e) => {
+      currentMapping[field] = e.target.value || null;
+      validateMapping();
+    };
+
+    const div = document.createElement("div");
+
+    const label = document.createElement("span");
+    label.innerText = field + ": ";
+
+    div.appendChild(label);
+    div.appendChild(select);
+
+    container.appendChild(div);
+  });
+}
+
+
+// 📊 Render Data Preview Table
+function renderPreviewTable() {
+  const table = document.getElementById("previewTable");
+  table.innerHTML = "";
+
+  if (!globalData.length) return;
+
+  const headers = Object.keys(globalData[0]);
+
+  // Header row
+  const headerRow = document.createElement("tr");
+  headers.forEach(h => {
+    const th = document.createElement("th");
+    th.innerText = h;
+    headerRow.appendChild(th);
+  });
+  table.appendChild(headerRow);
+
+  // First 5 rows
+  globalData.slice(0, 5).forEach(row => {
+    const tr = document.createElement("tr");
+    headers.forEach(h => {
+      const td = document.createElement("td");
+      td.innerText = row[h];
+      tr.appendChild(td);
+    });
+    table.appendChild(tr);
+  });
+}
+
+
+// ⚠️ Validation Logic
+function validateMapping() {
+  const msg = document.getElementById("validationMsg");
+
+  const missing = Object.keys(currentMapping).filter(
+    key => !currentMapping[key]
+  );
+
+  if (missing.length > 0) {
+    msg.innerText = "❌ Missing mapping for: " + missing.join(", ");
+    return false;
+  } else {
+    msg.innerText = "";
+    return true;
+  }
+}
+
+
+// 🚀 Generate CSV
+async function generateCSV() {
+  const status = document.getElementById("status");
+
+  if (!validateMapping()) {
+    alert("Please fix missing mappings before generating CSV");
+    return;
+  }
+
+  status.innerText = "Generating CSV... ⏳";
+
+  const res = await fetch("http://127.0.0.1:3000/generate", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      data: globalData,
+      mapping: currentMapping
+    })
+  });
+
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "output.csv";
+  a.click();
+
+  status.innerText = "✅ Download complete!";
+}
+</script>
+
+</body>
+</html>
